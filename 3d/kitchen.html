@@ -152,10 +152,10 @@ document.body.classList.toggle("school", SCHOOL);
 // while iterating, and read JAILBREAK (FULL MENU) out of the gate. (Joe, 2026-06-18.)
 const BUILD = (Q.get("build") || "").toUpperCase();
 const CAB_NAME = SCHOOL ? "PATTY MELT'S HEROES" : "PATTY'S POP-UP";
-document.title = CAB_NAME + (BUILD ? " — " + BUILD : "") + " · JAILBREAK";
+document.title = CAB_NAME + (BUILD ? " — " + BUILD : "");   // (1128) no mode name: every mode opens this page, so the tab says the cab, not JAILBREAK
 { const tagEl = document.getElementById("tag");           // stamp the deck strip so the desktop build is findable
   if (tagEl && BUILD) tagEl.innerHTML =
-    "<b style='color:#ffd27a'>" + CAB_NAME + " — " + BUILD + " · JAILBREAK</b> &nbsp;·&nbsp; " + tagEl.textContent; }
+    "<b style='color:#ffd27a'>" + CAB_NAME + " — " + BUILD + "</b> &nbsp;·&nbsp; " + tagEl.textContent; }
 // EXPERIMENT (Joe's call): reuse the big HEROES KITCHEN scene as a DIM ambient backdrop behind the live
 // grill (depth-stack trick) — heavily darkened so the live slots stay readable. If it reads cluttered,
 // pull it (see docs/NEEDED_SPRITES.md for the clean per-state school grill surface to generate instead).

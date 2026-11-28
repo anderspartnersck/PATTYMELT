@@ -173,6 +173,10 @@
   //   TOPPING (1126 order 73, PM-4106): onion = "topping" (ONE press lays a melt's onions + Swiss) | "press" (the old
   //                 separate ONION press = engine cfg.onionpress, bit-exact; ?onion=press), solo and co-op alike
   const DEFAULTS = Object.freeze({ breadload: 85, coopk: 125, deal: "alternate", onion: "topping" });
+  //   BREAD CURVE (1127 order 114, opt-in, default OFF): breadcurve = a named per-shift SOLO breadload table; a shift it names
+  //                 plays that breadload, every other shift plays `breadload`. Co-op never reads it. ?breadcurve=110 /
+  //                 setSettings({ breadcurve: "110" }). "110" = order 110's fix: THE LUNCH POP 50 + THE BLAST 50 (85 elsewhere).
+  const BREADCURVES = Object.freeze({ "110": Object.freeze({ 2: 50, 6: 50 }) });
   let _settings = null;
   function setSettings(o) { _settings = o ? Object.assign({}, DEFAULTS, o) : null; }
   function settingsOf(players, q) {   // the settings this launch plays (players 1 = solo bread; 2 = co-op demand + plates)
@@ -183,15 +187,24 @@
       const k = num("coopk", 50, 200); if (k !== null) st.coopk = k;
       const bl = num("breadload", 0, 100); if (bl !== null) st.breadload = bl;
       const on = q.get("onion"); if (on === "press" || on === "topping") st.onion = on;
+      const bc = q.get("breadcurve"); if (bc !== null && Object.prototype.hasOwnProperty.call(BREADCURVES, bc)) st.breadcurve = bc;
     }
-    return players === 2 ? { coopk: st.coopk, deal: st.deal, onion: st.onion } : { breadload: st.breadload, onion: st.onion };
+    if (players === 2) return { coopk: st.coopk, deal: st.deal, onion: st.onion };
+    const solo = { breadload: st.breadload, onion: st.onion };
+    if (st.breadcurve != null && Object.prototype.hasOwnProperty.call(BREADCURVES, st.breadcurve)) solo.breadcurve = String(st.breadcurve);   // (order 114) only when ON
+    return solo;
   }
-  function applySettings(g, players, q) {
+  // the solo breadload a shift plays: the bread curve's value when the curve names this shift, else the setting (order 114)
+  function breadloadOf(st, sh) {
+    const c = st.breadcurve != null ? BREADCURVES[st.breadcurve] : null;
+    return c && sh && c[sh.n] != null ? c[sh.n] : st.breadload;
+  }
+  function applySettings(g, players, q, sh) {
     const st = settingsOf(players, q);
     if (players === 2) {
       if (st.deal && st.deal !== "first") g.cfg.deal = st.deal;
       if (st.coopk && st.coopk !== 100) g.cfg.coopk = st.coopk;
-    } else if (st.breadload != null && st.breadload !== 100) g.cfg.breadload = st.breadload;
+    } else { const bl = breadloadOf(st, sh); if (bl != null && bl !== 100) g.cfg.breadload = bl; }
     if (st.onion === "press") g.cfg.onionpress = true;   // 1126 order 73: the opt-out (the melts' separate ONION press)
     return st;
   }
@@ -235,11 +248,11 @@
       // grade step down ("WRONG BREAD" pop) instead of wasted; an orphan ready bun joins a patty with no bun of its bread
       if (q.get("breadsoft") === "1") g.cfg.breadsoft = true;
     }
-    if (profile === "service") applySettings(g, players || 1, typeof location !== "undefined" && location.search ? new URLSearchParams(location.search) : null);
+    if (profile === "service") applySettings(g, players || 1, typeof location !== "undefined" && location.search ? new URLSearchParams(location.search) : null, sh);
     return g;
   }
 
-  const CAMPAIGN = { SHIFTS, WEEKEND, LENGTHS, DEFAULT_LENGTH, TARGET, length: DEFAULT_LENGTH, itemSeq, build, forNight, planFor, note, verdict, cardView, secsOf, lengthOf, setSpike, spikeOf, DEFAULTS, setSettings, settingsOf, applySettings, offDefaults };
+  const CAMPAIGN = { SHIFTS, WEEKEND, LENGTHS, DEFAULT_LENGTH, TARGET, length: DEFAULT_LENGTH, itemSeq, build, forNight, planFor, note, verdict, cardView, secsOf, lengthOf, setSpike, spikeOf, DEFAULTS, BREADCURVES, breadloadOf, setSettings, settingsOf, applySettings, offDefaults };
   global.PMCampaign = CAMPAIGN;
   if (typeof module !== "undefined" && module.exports) module.exports = CAMPAIGN;
 })(typeof globalThis !== "undefined" ? globalThis : this);

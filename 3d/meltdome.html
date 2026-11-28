@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PATTY MELT — MELTDOME (2-up two-monitor competitive mode: TWO CHEFS ENTER, TWO CHEFS LEAVE — a friendly grill-off).  *** for Christine & Phillip Coleman. ***
      The two-screen 2up cab, used LITERALLY: two independent grills race side by side, Patty vs Chrissy.
-     This is the COMPETITIVE counterpart to the shared-grill CO-OP, with the CUTTHROAT sabotage layer.
+     This is the COMPETITIVE counterpart to the shared-grill CO-OP. Pure merit, no sabotage (CUTTHROAT was cut 0701).
      Each side is a plain 1P game (engine.js, parity-proven), advancing rounds until a cook gets buried.
      First buried loses; last cook standing (then high score) wins. Red-gingham widescreen, no raster art. -->
 <html lang="en">
@@ -31,7 +31,7 @@
 <body>
 <div id="frame"><div id="screenwrap">
   <canvas id="screen" width="1280" height="600"></canvas>
-  <div id="tag">MELTDOME · DINNER SERVICE — most CLEAN orders when the bell rings WINS · P1 A/D·F/C/V  P2 J/L·I/K/M · P = pause · R = rematch · (?cutthroat=1 adds sabotage)</div>
+  <div id="tag">MELTDOME · DINNER SERVICE — most CLEAN orders when the bell rings WINS · P1 A/D·F/C/V  P2 J/L·I/K/M · P = pause · R = rematch</div>
 </div></div>
 <script src="lib/nostore.js?v=1"></script>   <!-- 1125: a plain web visit stores nothing (in-memory storage on web hosts) -->
 <script src="engine.js"></script>
@@ -74,32 +74,22 @@ const SHIFT_TICKS = SHIFT_SECS * PM.TPS;
 // ortho food sprites per engine Stage. 6-slot grills only; anything missing → the 2D grid below draws. Render-only.
 const ART3D_ON = (Q.get("art") || "").toLowerCase() === "3d" && !!globalThis.PMStages && PMStages.load("../assets/art3d/stages/");
 const st3d = () => ART3D_ON && GRILL === 6 && PMStages.ready("meltdome");
-const CUTTHROAT = Q.get("cutthroat") === "1";
 // ?shell=1 (1110 r4): launched from the FRONT DOOR (front.html) — ESC = back to the menu; after the bell SPACE (or ~8 s)
 // carries the result to the front door's RESULTS card. Off by default: the page behaves exactly as before.
 const SHELL = Q.get("shell") === "1";
 function toFront(r) { location.href = "front.html?" + (r ? "results=" + encodeURIComponent(JSON.stringify(r)) + "&" : "menu&") + "sel=" + encodeURIComponent(Q.get("sel") || ""); }
 function battleResult() { const [a, b] = sides, clean = (s) => tot(s, "served");   // (1125: SENT BACK removed, PM-4107)
   const tie = isTie();
-  return { mode: "battle", label: Q.get("label") || "MELTDOME", skin: "diner", winner: tie ? -1 : sides.indexOf(winner), a: clean(a), b: clean(b), pa: a.g.score, pb: b.g.score }; }                            // the RPS sabotage layer — OFF by default (clean service race)
+  return { mode: "battle", label: Q.get("label") || "MELTDOME", skin: "diner", winner: tie ? -1 : sides.indexOf(winner), a: clean(a), b: clean(b), pa: a.g.score, pb: b.g.score }; }
 const COL = { cream:"#f3e6c8", cheese:"#ffd23f", amber:"#e0a92e", good:"#7ad17a", bad:"#ff5a4d",
   dim:"#6b5a3a", gridln:"#2a2018", raw:"#c98a5a", seared:"#7c4f2c", melt:"#ffd23f", done:"#e9a23b", burnt:"#3a2418" };
 
-// ---------- CUTTHROAT — the RPS sabotage layer (ONE TIMER's rock-paper-scissors, on 3 buttons) ----------
-// Build combo to charge a SABOTAGE; double-tap BILLY to PRIME; a button picks your play:
-//   FLIP = RUSH (force their grill hot) · CHEESE = GUM (jam a slot) · BILLY = SCORCH (shove the weeds)
-// The target gets a DEFEND window — same 3 buttons. RPS: FLIP > CHEESE > BILLY > FLIP. Attack beats the
-// defense → it LANDS; defense beats attack → PARRIED (reflected onto the attacker); tie → fizzle.
-const SAB_READY = 4;            // good serves to charge a sabotage
-const PRIME_TICKS = 16, DEF_TICKS = 16, DBL_TAP = 4;   // windows (ticks @ TPS)
-const BEATS = { flip:"cheese", cheese:"billy", billy:"flip" };
-const PLAY = { flip:{nm:"RUSH"}, cheese:{nm:"GUM"}, billy:{nm:"SCORCH"} };
 let gtick = 0;
 
 function makeSide(name, color) {
   return { g: PM.new_game(1, MODE, 1, "diner", GRILL), auto: true, name, color, dead: false, eightySixed: 0, aud: null,
            carry: { served: 0, fails: 0 },   // (1116 playtest) the bell judges the WHOLE service: earlier ticket books' counts
-           sab: 0, lastServed: 0, lastBilly: -99, primeT: 0, incoming: null, flash: "", flashT: 0,
+           flash: "", flashT: 0,
            feed: globalThis.PMScore ? PMScore.createFeed() : null, slotXY: [] };   // (1116 Q655) PERFECT/GOOD pops + emblems per cook
 }
 let sides, matchOver, winner, winT;
@@ -118,26 +108,7 @@ function reset() {
   matchOver = false; winner = null; gtick = 0; winT = 0;
 }
 reset();
-const other = (s) => sides.find((o) => o !== s);
 function sflash(s, m) { s.flash = m; s.flashT = 8; }
-function launchSab(s, play) {                    // s spends a primed charge → fires at the rival
-  s.primeT = 0; s.sab = 0; const opp = other(s);
-  if (!opp || opp.dead) { sflash(s, "no target"); return; }
-  opp.incoming = { atk: s, play, def: DEF_TICKS };
-  sflash(s, "▸ " + PLAY[play].nm + "!"); sflash(opp, "DEFEND!");
-}
-function resolveSab(atk, def, atkPlay, defPlay) {
-  let res = !defPlay ? "land" : atkPlay === defPlay ? "tie" : BEATS[atkPlay] === defPlay ? "land" : "parry";
-  if (res === "land")  { afflict(def, atkPlay); sflash(def, PLAY[atkPlay].nm + " HIT!"); sflash(atk, "LANDED!"); }
-  else if (res === "parry") { afflict(atk, defPlay); sflash(atk, "PARRIED!"); sflash(def, "BLOCKED!"); }
-  else { sflash(atk, "fizzle"); sflash(def, "fizzle"); }
-}
-function afflict(s, play) {                       // the sabotage bites the loser's line
-  const g = s.g;
-  if (play === "flip") { for (const p of g.slots) if (p && (p.stage === PM.Stage.SEAR_A || p.stage === PM.Stage.SEAR_B || p.stage === PM.Stage.TOAST)) p.cook += 6; }   // RUSH: shove toward burn
-  else if (play === "cheese") { const i = g.slots.findIndex((x) => x === null); if (i !== -1) g.slots[i] = PM.Patty(g.ticks); else g.pile = Math.min(g.cfg.pile_max, g.pile + 1); }  // GUM: jam a slot
-  else { g.wait = Math.min(PM.WAIT_FULL, g.wait + 14); }   // SCORCH: a hard shove into the weeds
-}
 
 // ---------- fixed-timestep accumulator (the house loop) ----------
 const SIM_DT = 1000 / PM.TPS;
@@ -156,18 +127,13 @@ function step() {
   for (const s of sides) {
     const g = s.g;
     if (!g.over && !g.won) { if (s.auto) PM.auto_step(g); PM.tick(g); }
-    else if (g.won) { for (const k in s.carry) s.carry[k] += g[k]; s.g = PM.advance_round(g, GRILL, null, 0); s.lastServed = 0; }   // cleared the ticket book → keep the orders flowing to the bell
+    else if (g.won) { for (const k in s.carry) s.carry[k] += g[k]; s.g = PM.advance_round(g, GRILL, null, 0); }   // cleared the ticket book → keep the orders flowing to the bell
     else if (g.over) {                                           // BURIED — in a service race you don't die, you RESET the line (86'd)
       s.eightySixed++; sflash(s, "86'D — RESET THE LINE"); audio.buzzer();
       g.over = false; g.wait = PM.WAIT_FULL * 0.5; g.billy = PM.BILLY_FULL;   // same safe recovery as the 1P continue
     }
     for (const e of PMAudio.audioEvents(s.aud, g, PM.FLOW_COMBO)) audio.fire(e);   // per-side consequence sounds
     s.aud = PMAudio.audioSnap(g);
-    if (CUTTHROAT) {                                             // sabotage bookkeeping only when the layer's on
-      if (g.served > s.lastServed) { s.sab = Math.min(SAB_READY, s.sab + (g.served - s.lastServed)); s.lastServed = g.served; }
-      if (s.primeT > 0) s.primeT--;
-      if (s.incoming) { if (--s.incoming.def <= 0) { resolveSab(s.incoming.atk, s, s.incoming.play, null); s.incoming = null; } }
-    }
     if (s.flashT > 0) s.flashT--;
   }
   const rem = SHIFT_TICKS - gtick;                               // countdown ticks in the last 15 seconds
@@ -211,17 +177,6 @@ function drawSide(s, x0, w) {
   const clean = tot(s, "served");
   txt(`SERVED ${tot(s, "served")}  ·  CLEAN ${clean}  ·  BURNT/LOST ${tot(s, "fails")}` + (s.eightySixed ? `  ·  86×${s.eightySixed}` : ""),
       hl, 122, 13, COL.amber, "left", 600);
-  if (CUTTHROAT) {                                  // the optional sabotage layer — charge + state
-    const sf = s.sab / SAB_READY;
-    const sy = st3d() ? 132 : 130;   // (HUD 1117) ?art=3d: centred on the plate's rail (130..140), not flush on its top edge
-    ctx.fillStyle = "#241c12"; ctx.fillRect(hl, sy, bw, 6);
-    ctx.fillStyle = s.sab >= SAB_READY ? COL.cheese : "#9a6a3a"; ctx.fillRect(hl, sy, bw * Math.min(1, sf), 6);
-    let st = "", sc = COL.cheese;
-    if (s.incoming) { st = "◀ DEFEND!  F=RUSH C=GUM V=SCORCH"; sc = COL.bad; }
-    else if (s.primeT > 0) { st = "PRIMED! pick  F=RUSH C=GUM V=SCORCH"; sc = COL.cheese; }
-    else if (s.sab >= SAB_READY) { st = "⚡ SABOTAGE READY — double-tap BILLY"; sc = COL.cheese; }
-    if (st) txt(st, hl, 148, 12, sc, "left", 700);
-  }
   if (s.flashT > 0) txt(s.flash, x0 + w - pad, 122, 15, COL.cream, "right", 800);
   // grill: 2 rows x ceil(n/2) cols
   const n = g.slots.length, cols = Math.ceil(n / 2), rows = n > 1 ? 2 : 1;
@@ -310,13 +265,7 @@ function act(side, a) {
   const g = side.g; side.auto = false;
   if (a === "l") { PM.move(g, -1, 0); return; }
   if (a === "r") { PM.move(g, 1, 0); return; }
-  // a is flip/cheese/billy — CUTTHROAT states intercept these (they steal the cooking beat)
-  if (side.incoming) { resolveSab(side.incoming.atk, side, side.incoming.play, a); side.incoming = null; return; }
-  if (side.primeT > 0) { launchSab(side, a); return; }
-  if (a === "billy") {                              // double-tap BILLY (when charged) primes a sabotage (CUTTHROAT only)
-    if (CUTTHROAT && side.sab >= SAB_READY && (gtick - side.lastBilly) <= DBL_TAP) { side.primeT = PRIME_TICKS; side.lastBilly = -99; sflash(side, "PRIMED!"); return; }
-    side.lastBilly = gtick; PM.hey_billy(g, 0); sideSfx(side); return;
-  }
+  if (a === "billy") { PM.hey_billy(g, 0); sideSfx(side); return; }
   if (a === "flip") PM.flip(g, 0);
   else if (a === "cheese") PM.add_cheese(g, 0);
   sideSfx(side);

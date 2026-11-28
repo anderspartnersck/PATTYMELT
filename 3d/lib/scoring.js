@@ -40,6 +40,13 @@
              [125000, "HEAD COOK"], [200000, "CAFETERIA CAPTAIN"], [320000, "LUNCH LEGEND"]],
   };
   const GRADES = [[15, "A+"], [12, "A"], [9, "B"], [6, "C"], [3, "D"], [0, "F"]];
+  // 1128 order 125 GRADE FLOOR (opt-in, default OFF; docs/SWITCHES.md): ?gradefix=125 / setGradefix("125") = a CLEARED
+  // campaign shift (won, on the game clock) never grades below D. The waste knock (1 step per 2 wasted, uncapped) is a raw
+  // count while the emblems are per order, so the long shifts (THE LUNCH POP 41 orders, THE BLAST 33) graded F on a clear.
+  const GRADEFIXES = { "125": 3 };                     // switch value -> the grade-point floor on a clear (3 = D)
+  let _gradefix = "125";   // 1128 Joe ("go with your changes"): the grade floor ships ON; ?gradefix=off = the pre-1128 grading
+  function setGradefix(v) { _gradefix = v != null && Object.prototype.hasOwnProperty.call(GRADEFIXES, String(v)) ? String(v) : null; }
+  try { if (typeof location !== "undefined" && location.search) { const g = new URLSearchParams(location.search).get("gradefix"); if (g !== null) setGradefix(g); } } catch (e) {}
   const skinOf = (g) => (g && g.theme === "school") ? "school" : "diner";
   // (1116) the Blender prop set (lib/props.js) replaces the canvas placeholders when it has loaded; absent-safe
   const PP = () => root.PMProps || null;
@@ -64,7 +71,9 @@
       tiers += t; raw += pts;
     }
     const waste = g.waste || 0, wasteCost = g.waste_cost || 0;
-    const gradePts = Math.max(0, tiers - Math.floor(waste / 2));     // every 2 wasted items knock a step off the grade
+    const cleared = !!(g.won && g.cfg && g.cfg.sched && g.cfg.sched.clocked);
+    const floor = _gradefix && cleared ? GRADEFIXES[_gradefix] : 0;   // order 125 (opt-in): a clear grades D or better
+    const gradePts = Math.max(floor, tiers - Math.floor(waste / 2));     // every 2 wasted items knock a step off the grade
     const grade = (GRADES.find((x) => gradePts >= x[0]) || GRADES[GRADES.length - 1])[1];
     return { cats, served, waste, wasteCost, raw, total: Math.max(0, raw - wasteCost), grade, grades: g.grades || {} };
   }
@@ -244,7 +253,7 @@
     if (opts.foot) txt(opts.foot, W / 2, y0 + ch - 8, 13, "#f3e6c8", "center", 700);
   }
 
-  const API = { CATS, META, PER_ORDER, TIERS, TIER_COL, RANKS, GRADES, tierOf, breakdown, bank, peekRank, rankOf, loadRank,
+  const API = { CATS, META, PER_ORDER, TIERS, TIER_COL, RANKS, GRADES, GRADEFIXES, setGradefix, gradefix: () => _gradefix, tierOf, breakdown, bank, peekRank, rankOf, loadRank,
                 createFeed, drawHud, drawCard };
   root.PMScore = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
